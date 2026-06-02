@@ -10,7 +10,7 @@ from langchain_openai import OpenAI, OpenAIEmbeddings
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DEMO_INDEX_PATH = PROJECT_ROOT / "langchain" / "faiss-demo-index"
+DEMO_INDEX_PATH = PROJECT_ROOT / "langchain-rag-demo" / "faiss-demo-index"
 DEMO_DOCS = [
     "LangChain 是一个用于开发大语言模型应用的框架，常用于编排提示词、模型调用和工具调用。",
     "RAG 是检索增强生成。它会先从文档库检索相关上下文，再把上下文和问题一起交给 LLM。",
@@ -18,7 +18,7 @@ DEMO_DOCS = [
     "PromptTemplate 用来把变量填入提示词模板，比如把 context 和 question 组合成最终提示词。",
 ]
 KEYWORDS = [
-    "langchain",
+    "langchain-rag-demo",
     "rag",
     "faiss",
     "embedding",

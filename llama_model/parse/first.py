@@ -1,20 +1,29 @@
-# 因为版本的差距 现在最新的版本使用 llama_index.core 而不是书上提供的方式来加载对应的功能
+# from llama_cloud import LlamaCloud
+#
+# client = LlamaCloud()  # reads LLAMA_CLOUD_API_KEY
+# file = client.files.create(file="doc.pdf", purpose="parse")
+# result = client.parsing.parse(file_id=file.id, tier="agentic", version="latest")
+# print(result.markdown.pages[0].markdown)
 
-from pathlib import Path
-from typing import Any
-
-import torch
 from llama_index.core import Settings, SimpleDirectoryReader, VectorStoreIndex
+from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
+from llama_index.core.node_parser import SimpleNodeParser
 from llama_index.core.embeddings import MockEmbedding
 from llama_index.core.llms import CompletionResponse, CustomLLM, LLMMetadata
-from llama_index.core.node_parser import SimpleNodeParser
+from llama_index.core.storage import StorageContext
+from llama_index.core.storage.docstore import SimpleDocumentStore
 from pydantic import PrivateAttr
-from transformers import AutoModelForCausalLM, AutoTokenizer, pipeline
+from typing import Any
+import torch
 
+documents = SimpleDirectoryReader(
+    input_dir="../assets",
+    required_exts=[".pdf"]
+).load_data()
 
-BASE_DIR = Path(__file__).resolve().parent
+print(f"成功加载 {len(documents)} 个文档")
+
 MODEL_NAME = "Qwen/Qwen2.5-0.5B-Instruct"
-
 
 class LocalTransformersLLM(CustomLLM):
     """把本地 Transformers 文本生成模型适配成 LlamaIndex 可调用的 LLM。
@@ -72,31 +81,32 @@ class LocalTransformersLLM(CustomLLM):
         # LlamaIndex 要求自定义 LLM 实现流式接口；这里用非流式结果包装成一次 yield。
         yield self.complete(prompt, formatted=formatted, **kwargs)
 
-# 不配置这个时，LlamaIndex 默认会尝试使用 OpenAI Embedding。
-# 这里先用 MockEmbedding 让本地示例能跑通；真实 RAG 建议换成实际 embedding 模型或 API。
 Settings.embed_model = MockEmbedding(embed_dim=384)
 Settings.llm = LocalTransformersLLM()
 
-
-# 步骤1: 加载数据
-loader = SimpleDirectoryReader(input_files=[BASE_DIR / "README.md"])
-documents = loader.load_data()
-
-# 步骤2: 解析文档
 parser = SimpleNodeParser.from_defaults(chunk_size=1024, chunk_overlap=20)
 nodes = parser.get_nodes_from_documents(documents)
 
-# 步骤3: 创建索引
-index = VectorStoreIndex(nodes)
+# 创建一个存储 向量索引的上下文 - 这里是指定当前本地的索引文件存储的位置
+# storageIndex = StorageContext.from_defaults(
+#     persist_dir = "./storage"
+# )
 
-# 步骤4: 查询索引
-query = "llama-index 的场景是什么，你能不能根据这个场景 举几个现实生活的例子来看看"
-# 从索引里找出最相关的文本块，然后原样返回。所以你看到的是 README 里的完整 chunk，不是“llama-index 的特点是 xxx”这种自然语言答案。
-# retriever = index.as_retriever(similarity_top_k=2)
-# results = retriever.reieve(query)
-# print("查询命中的文本块:")
-# for result in results:
-#     print(result.node.get_content())
-query_engine = index.as_query_engine()
-response = query_engine.query(query)
-print(response)
+docStore = SimpleDocumentStore()
+docStore.add_documents(nodes)
+docStore.persist(
+    persist_path="./storage"
+)
+
+index = VectorStoreIndex(nodes)
+# index = VectorStoreIndex.from_documents(
+#     documents = documents,
+#     storage_context = storageIndex,
+# )
+
+# query = "根据提供的内容，看一下这里有没有Transformer的知识点？提供一下你找到的知识点的位置"
+
+# query_engine = index.as_query_engine()
+# response = query_engine.query(query)
+# print(response)
+
