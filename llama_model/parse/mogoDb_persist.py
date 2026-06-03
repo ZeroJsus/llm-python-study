@@ -69,7 +69,6 @@ reader = SimpleDirectoryReader(
 client = QdrantClient(host="localhost", port=6333)
 
 # documents = reader.load_data()
-parser = SentenceSplitter()
 # nodes = parser.get_nodes_from_documents(documents)
 
 # Settings.embed_model = MockEmbedding(embed_dim=384)
@@ -123,7 +122,8 @@ if existing_nodes:
 else:
     print("📄 docStore 为空，开始解析 PDF...")
     documents = reader.load_data()
-    nodes = parser.get_nodes_from_documents(documents)
+    word_parser = SentenceSplitter()
+    nodes = word_parser.get_nodes_from_documents(documents)
     docStore.add_documents(nodes)
     print(f"成功加载 {len(documents)} 个文档")
     print(f"✅ 解析完成，共生成 {len(nodes)} 个节点并存入 docStore")

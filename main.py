@@ -9,7 +9,8 @@ from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
-from llama_model.parse.mogoDb_persist import query
+# from llama_model.parse.mogoDb_persist import query
+from llama_model.parse.markdown_parse_md import query_steam
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 
@@ -62,7 +63,9 @@ def read_info(message: str):
 
 @app.get("/self/", response_class=EventSourceResponse)
 def read_self(message: str):
-    for token in query(message):
+    # for token in query(message):
+    for token in query_steam(message):
+        print(f"token: {token}")
         yield ServerSentEvent(data=token, event="token")
     yield ServerSentEvent(data="[DONE]", event="done")
 

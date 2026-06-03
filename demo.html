@@ -418,14 +418,7 @@
 
     function appendToken(token) {
       const value = parseToken(token);
-      const currentText = getCurrentTypingText();
-      const shouldPrefixSpace =
-        currentText &&
-        value &&
-        !/^[,.;:!?，。！？；：、）\]\}]/.test(value) &&
-        !/[\s（\[\{]$/.test(currentText);
-
-      pendingText += `${shouldPrefixSpace ? " " : ""}${value}`;
+      pendingText += value;
       activeBubble.textContent = activeText;
       activeBubble.classList.remove("thinking");
       activeBubble.classList.add("cursor");

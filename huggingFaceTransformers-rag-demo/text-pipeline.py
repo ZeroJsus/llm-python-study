@@ -7,7 +7,7 @@ from transformers import pipeline
 
 
 def load_init_model():
-    module_path = Path(__file__).with_name("init-model.py")
+    module_path = Path(__file__).with_name("init-models.py")
     spec = importlib.util.spec_from_file_location("init_model", module_path)
     if spec is None or spec.loader is None:
         raise ImportError(f"Cannot load model module from {module_path}")
