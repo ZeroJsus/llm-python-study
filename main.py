@@ -1,15 +1,20 @@
 import os
+from pathlib import Path
 
 import uvicorn
 from fastapi import FastAPI
 from fastapi import HTTPException
+from fastapi.responses import FileResponse
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
 from llama_model.parse.mogoDb_persist import query
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+
 
 app = FastAPI()
+BASE_DIR = Path(__file__).resolve().parent
 MODEL_NAME = os.getenv("OPENAI_MODEL", "gpt-5.5")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://aihao.lvk657.xyz/v1")
 
@@ -31,6 +36,10 @@ def build_model() -> OpenAIChatModel:
 def read_root():
     return {"Hello": "World"}
 
+@app.get("/demo.html")
+def read_demo():
+    return FileResponse(BASE_DIR / "demo.html")
+
 @app.get("/items/{item_id}")
 def read_item(item_id: int, q: str | None = None):
     return {"item_id": item_id, "q": q}
@@ -51,10 +60,11 @@ def read_info(message: str):
 
     return {"answer": result.output}
 
-@app.get("/self/{message}")
+@app.get("/self/", response_class=EventSourceResponse)
 def read_self(message: str):
-    agent = query(message)
-    return {"answer": agent}
+    for token in query(message):
+        yield ServerSentEvent(data=token, event="token")
+    yield ServerSentEvent(data="[DONE]", event="done")
 
 def main():
     uvicorn.run(

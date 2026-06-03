@@ -1,0 +1,560 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>RAG Chat Demo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --text: #172033;
+      --muted: #667085;
+      --line: #d9dee8;
+      --primary: #1167d8;
+      --primary-hover: #0b56bd;
+      --danger: #c93535;
+      --assistant: #eef2f8;
+      --user: #1167d8;
+      --shadow: 0 16px 50px rgba(20, 33, 54, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      min-height: 100%;
+      background:
+        linear-gradient(180deg, #eef3fb 0%, #f6f7f9 42%, #f1f4f8 100%);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: auto 1fr auto;
+      width: min(960px, calc(100% - 32px));
+      height: min(860px, calc(100vh - 32px));
+      margin: 16px auto;
+      overflow: hidden;
+      background: var(--panel);
+      border: 1px solid rgba(122, 135, 158, 0.22);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+    }
+
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+      padding: 14px 18px;
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.9);
+    }
+
+    .title {
+      min-width: 0;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      line-height: 1.3;
+    }
+
+    .status {
+      margin-top: 4px;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.4;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      min-height: 38px;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      padding: 0 14px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+      transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+    }
+
+    button:disabled {
+      cursor: not-allowed;
+      opacity: 0.55;
+    }
+
+    .secondary {
+      background: #ffffff;
+      border-color: var(--line);
+      color: var(--text);
+    }
+
+    .secondary:not(:disabled):hover {
+      background: #f3f6fa;
+    }
+
+    .danger {
+      background: #fff6f6;
+      border-color: #f0caca;
+      color: var(--danger);
+    }
+
+    .danger:not(:disabled):hover {
+      background: #ffecec;
+    }
+
+    .primary {
+      min-width: 88px;
+      background: var(--primary);
+      color: #ffffff;
+    }
+
+    .primary:not(:disabled):hover {
+      background: var(--primary-hover);
+    }
+
+    main {
+      min-height: 0;
+      overflow-y: auto;
+      padding: 20px;
+      background: #fbfcfe;
+    }
+
+    .messages {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 100%;
+    }
+
+    .empty {
+      display: grid;
+      place-items: center;
+      min-height: 100%;
+      color: #7a8699;
+      text-align: center;
+      font-size: 15px;
+    }
+
+    .message {
+      display: flex;
+      width: 100%;
+    }
+
+    .message.user {
+      justify-content: flex-end;
+    }
+
+    .bubble {
+      max-width: min(720px, 86%);
+      border-radius: 8px;
+      padding: 12px 14px;
+      font-size: 15px;
+      line-height: 1.65;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+
+    .assistant .bubble {
+      background: var(--assistant);
+      color: var(--text);
+      border: 1px solid #dfe5ee;
+    }
+
+    .user .bubble {
+      background: var(--user);
+      color: #ffffff;
+    }
+
+    .thinking {
+      color: var(--muted);
+    }
+
+    .cursor::after {
+      content: "";
+      display: inline-block;
+      width: 7px;
+      height: 1em;
+      margin-left: 3px;
+      vertical-align: -0.12em;
+      background: #6b778c;
+      animation: blink 1s steps(2, start) infinite;
+    }
+
+    @keyframes blink {
+      50% {
+        opacity: 0;
+      }
+    }
+
+    form {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 10px;
+      padding: 14px;
+      border-top: 1px solid var(--line);
+      background: #ffffff;
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 48px;
+      max-height: 160px;
+      resize: vertical;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 12px 13px;
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      line-height: 1.5;
+      outline: none;
+    }
+
+    textarea:focus {
+      border-color: #7aa8e8;
+      box-shadow: 0 0 0 3px rgba(17, 103, 216, 0.12);
+    }
+
+    @media (max-width: 640px) {
+      .app {
+        width: 100%;
+        height: 100vh;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+      }
+
+      header {
+        align-items: flex-start;
+        flex-direction: column;
+      }
+
+      .toolbar,
+      form {
+        width: 100%;
+      }
+
+      form {
+        grid-template-columns: 1fr;
+      }
+
+      .primary {
+        width: 100%;
+      }
+
+      .bubble {
+        max-width: 92%;
+      }
+    }
+  </style>
+</head>
+<body>
+  <section class="app" aria-label="RAG 对话演示">
+    <header>
+      <div class="title">
+        <h1>RAG Chat Demo</h1>
+        <div id="status" class="status">连接到 localhost:8000/self/</div>
+      </div>
+      <div class="toolbar">
+        <button id="stopBtn" class="danger" type="button" disabled>停止</button>
+        <button id="clearBtn" class="secondary" type="button">清空</button>
+      </div>
+    </header>
+
+    <main id="scrollArea">
+      <div id="messages" class="messages">
+        <div id="empty" class="empty">输入问题后开始对话</div>
+      </div>
+    </main>
+
+    <form id="chatForm">
+      <textarea
+        id="messageInput"
+        name="message"
+        rows="2"
+        placeholder="请输入你的问题"
+        autocomplete="off"
+      ></textarea>
+      <button id="sendBtn" class="primary" type="submit">发送</button>
+    </form>
+  </section>
+
+  <script>
+    const API_URL =
+      window.location.protocol === "http:" || window.location.protocol === "https:"
+        ? `${window.location.origin}/self/`
+        : "http://localhost:8000/self/";
+    const TYPE_INTERVAL = 24;
+
+    const form = document.querySelector("#chatForm");
+    const input = document.querySelector("#messageInput");
+    const sendBtn = document.querySelector("#sendBtn");
+    const stopBtn = document.querySelector("#stopBtn");
+    const clearBtn = document.querySelector("#clearBtn");
+    const messages = document.querySelector("#messages");
+    const empty = document.querySelector("#empty");
+    const statusText = document.querySelector("#status");
+    const scrollArea = document.querySelector("#scrollArea");
+
+    let eventSource = null;
+    let activeBubble = null;
+    let activeText = "";
+    let pendingText = "";
+    let typingTimer = null;
+    let receivedToken = false;
+    let streamFinished = false;
+    let pendingFinalStatus = "";
+
+    function setStatus(text) {
+      statusText.textContent = text;
+    }
+
+    function setStreaming(isStreaming) {
+      sendBtn.disabled = isStreaming;
+      stopBtn.disabled = !isStreaming;
+      input.disabled = isStreaming;
+    }
+
+    function scrollToBottom() {
+      scrollArea.scrollTop = scrollArea.scrollHeight;
+    }
+
+    function hideEmptyState() {
+      empty.hidden = true;
+    }
+
+    function createMessage(role, text) {
+      hideEmptyState();
+
+      const row = document.createElement("div");
+      row.className = `message ${role}`;
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+      bubble.textContent = text;
+
+      row.appendChild(bubble);
+      messages.appendChild(row);
+      scrollToBottom();
+
+      return bubble;
+    }
+
+    function parseToken(token) {
+      try {
+        const parsed = JSON.parse(token);
+        return typeof parsed === "string" ? parsed : String(parsed ?? "");
+      } catch (error) {
+        return token || "";
+      }
+    }
+
+    function getCurrentTypingText() {
+      return `${activeText}${pendingText}`;
+    }
+
+    function renderNextCharacter() {
+      if (!activeBubble) {
+        typingTimer = null;
+        return;
+      }
+
+      if (!pendingText) {
+        typingTimer = null;
+
+        if (streamFinished) {
+          closeStream(pendingFinalStatus || "回复完成");
+        }
+
+        return;
+      }
+
+      activeText += pendingText.slice(0, 1);
+      pendingText = pendingText.slice(1);
+      activeBubble.textContent = activeText;
+      scrollToBottom();
+
+      typingTimer = window.setTimeout(renderNextCharacter, TYPE_INTERVAL);
+    }
+
+    function startTyping() {
+      if (!typingTimer) {
+        typingTimer = window.setTimeout(renderNextCharacter, TYPE_INTERVAL);
+      }
+    }
+
+    function stopTyping() {
+      if (typingTimer) {
+        window.clearTimeout(typingTimer);
+        typingTimer = null;
+      }
+
+      pendingText = "";
+    }
+
+    function appendToken(token) {
+      const value = parseToken(token);
+      const currentText = getCurrentTypingText();
+      const shouldPrefixSpace =
+        currentText &&
+        value &&
+        !/^[,.;:!?，。！？；：、）\]\}]/.test(value) &&
+        !/[\s（\[\{]$/.test(currentText);
+
+      pendingText += `${shouldPrefixSpace ? " " : ""}${value}`;
+      activeBubble.textContent = activeText;
+      activeBubble.classList.remove("thinking");
+      activeBubble.classList.add("cursor");
+      startTyping();
+    }
+
+    function finishStream(finalStatus) {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+
+      streamFinished = true;
+      pendingFinalStatus = finalStatus || "回复完成";
+      setStatus(pendingText || typingTimer ? "正在显示回复..." : pendingFinalStatus);
+
+      if (!pendingText && !typingTimer) {
+        closeStream(pendingFinalStatus);
+      }
+    }
+
+    function closeStream(finalStatus) {
+      if (eventSource) {
+        eventSource.close();
+        eventSource = null;
+      }
+
+      stopTyping();
+
+      if (activeBubble) {
+        activeBubble.classList.remove("cursor");
+      }
+
+      activeBubble = null;
+      activeText = "";
+      pendingText = "";
+      receivedToken = false;
+      streamFinished = false;
+      pendingFinalStatus = "";
+      setStreaming(false);
+      setStatus(finalStatus || "连接到 localhost:8000/self/");
+      input.focus();
+    }
+
+    function startStream(message) {
+      const url = `${API_URL}?message=${encodeURIComponent(message)}`;
+
+      createMessage("user", message);
+      activeBubble = createMessage("assistant", "正在思考...");
+      activeBubble.classList.add("thinking", "cursor");
+      activeText = "";
+      pendingText = "";
+      receivedToken = false;
+      streamFinished = false;
+      pendingFinalStatus = "";
+
+      setStreaming(true);
+      setStatus("正在生成回复...");
+
+      eventSource = new EventSource(url);
+
+      eventSource.addEventListener("token", (event) => {
+        receivedToken = true;
+        appendToken(event.data);
+      });
+
+      eventSource.addEventListener("done", () => {
+        finishStream("回复完成");
+      });
+
+      eventSource.onmessage = (event) => {
+        if (event.data === "[DONE]") {
+          finishStream("回复完成");
+          return;
+        }
+
+        receivedToken = true;
+        appendToken(event.data);
+      };
+
+      eventSource.onerror = () => {
+        if (receivedToken) {
+          finishStream("回复完成");
+          return;
+        }
+
+        if (activeBubble) {
+          activeBubble.classList.remove("thinking", "cursor");
+          activeBubble.textContent = "连接失败，请确认 FastAPI 服务已在 localhost:8000 启动。";
+        }
+
+        closeStream("连接失败");
+      };
+    }
+
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+
+      const message = input.value.trim();
+      if (!message || eventSource) {
+        return;
+      }
+
+      input.value = "";
+      startStream(message);
+    });
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && !event.shiftKey) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    });
+
+    stopBtn.addEventListener("click", () => {
+      if (activeBubble && !activeText && !pendingText) {
+        activeBubble.textContent = "已停止生成。";
+      }
+      closeStream("已停止");
+    });
+
+    clearBtn.addEventListener("click", () => {
+      closeStream("连接到 localhost:8000/self/");
+      messages.querySelectorAll(".message").forEach((item) => item.remove());
+      empty.hidden = false;
+      input.focus();
+    });
+
+    input.focus();
+  </script>
+</body>
+</html>

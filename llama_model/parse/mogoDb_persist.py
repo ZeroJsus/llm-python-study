@@ -1,6 +1,3 @@
-#!/usr/bin/python3
-# Filename: mogoDb_persist.py
-
 # 用于将 Document 的 node 数据同步到 mogo
 # 需要下载相关的依赖 llama-index-storage-docstore-mongodb
 # llama-index-storage-index-store-mongodb
@@ -25,26 +22,26 @@ from llama_index.vector_stores.qdrant import QdrantVectorStore
 from llama_parse import LlamaParse
 from pathlib import Path
 
-
 MODEL = os.getenv("OPENAI_MODEL", "gpt-5.5")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://aihao.lvk657.xyz/v1")
 OPENAI_API_KEY = "sk-6f33e3a990f34ab1a96f87f7c66d691186cc79c2a400dffefa5ae4572a9e0afb"
 A_LI_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 A_LI_API_KEY = "sk-4d7c4f8b93e24a16a6106eaadbe8e69f"
 Embedding_Model = "text-embedding-v4"
-Llama_Cloud_API_KEY = "llx-OnHYPVyBk56Q11rf6DWKWEXOWxzlNRRR1xZz3Xau7NouaYgy"
+Llama_Cloud_API_KEY = "llx-AG4OjO1b2oPvxBeTBV9qAKkFtdoqbVineYy5gWi2r9hSS69Q"
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 def debugger_on():
     logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
     logging.getLogger().addHandler(logging.StreamHandler(stream=sys.stdout))
 
-debugger_on()
+# debugger_on()
 
 llm = OpenAI(
     model=MODEL,
     api_base=OPENAI_BASE_URL,
     api_key=OPENAI_API_KEY,
+    streaming=True
 )
 
 embed_model = DashScopeEmbedding(
@@ -63,24 +60,22 @@ parser = LlamaParse(
 file_extractor = {".pdf": parser}
 
 reader = SimpleDirectoryReader(
-    # input_dir="../assets",
-    # required_exts=[".pdf"],
-    input_files=[BASE_DIR / "assets/架构师考前几页纸.pdf"],
+    input_dir=f"{BASE_DIR}/assets",
+    required_exts=[".pdf"],
     file_extractor=file_extractor
 )
 
 # chroma_client = chromadb.HttpClient(host='localhost', port=8000)
 client = QdrantClient(host="localhost", port=6333)
 
-documents = reader.load_data()
+# documents = reader.load_data()
 parser = SentenceSplitter()
-nodes = parser.get_nodes_from_documents(documents)
+# nodes = parser.get_nodes_from_documents(documents)
 
 # Settings.embed_model = MockEmbedding(embed_dim=384)
 Settings.embed_model = embed_model
 Settings.llm = llm
 
-uri = f"mongodb://root:mysecretpassword@localhost:27017"
 
 # 这个方法不支持使用账户密码登陆
 # docStore = MongoDocumentStore.from_host_and_port(
@@ -88,16 +83,7 @@ uri = f"mongodb://root:mysecretpassword@localhost:27017"
 #     port=27017,
 #     db_name="financial_data"
 # )
-# 存储对应的 document 和 index 进入 mongodb 中
-docStore = MongoDocumentStore.from_uri(
-    uri=uri,
-    db_name="financial_data"
-)
-# 创建索引缓存
-indexStore = MongoIndexStore.from_uri(
-    uri=uri,
-    db_name="financial_data"
-)
+
 # 创建向量缓存
 # vectorStore = MongoDBAtlasVectorSearch(
 #     uri=uri,
@@ -108,29 +94,93 @@ indexStore = MongoIndexStore.from_uri(
 #     id_key="_id",
 # )
 
+uri = f"mongodb://root:mysecretpassword@localhost:27017"
+# 创建索引缓存
+indexStore = MongoIndexStore.from_uri(
+    uri=uri,
+    db_name="financial_data"
+)
+# 存储对应的 document 和 index 进入 mongodb 中
+docStore = MongoDocumentStore.from_uri(
+    uri=uri,
+    db_name="financial_data"
+)
 vector_store = QdrantVectorStore(
     client=client,
     collection_name="financial_data",
-    # 可选：设置向量维度，与你的 embed_model 输出维度一致
-    # 如果 Qdrant 中不存在该 collection，会自动创建
 )
-
-# docStore.add_documents(nodes)
 storage_context = StorageContext.from_defaults(
     vector_store=vector_store,
     index_store=indexStore,
     docstore=docStore
 )
-vectorIndex = VectorStoreIndex.from_documents(
-    documents,
-    storage_context=storage_context,
-)
 
+# 从docStore中获取所有已经存储的nodes
+existing_nodes = list(docStore.get_all_ref_doc_info())
+if existing_nodes:
+    print(f"✅ 从 docStore 加载了 {len(existing_nodes)} 个节点，跳过 PDF 解析")
+    nodes = existing_nodes
+else:
+    print("📄 docStore 为空，开始解析 PDF...")
+    documents = reader.load_data()
+    nodes = parser.get_nodes_from_documents(documents)
+    docStore.add_documents(nodes)
+    print(f"成功加载 {len(documents)} 个文档")
+    print(f"✅ 解析完成，共生成 {len(nodes)} 个节点并存入 docStore")
 
+# vectorIndex = VectorStoreIndex.from_documents(
+#     documents,
+#     storage_context=storage_context,
+# )
 
-query_engine = vectorIndex.as_query_engine()
+try:
+    # 尝试直接加载索引（前提是 Qdrant 中已有数据，且 indexStore 中存有索引元信息）
+    vector_index = VectorStoreIndex.from_vector_store(
+        vector_store,
+        storage_context=storage_context
+    )
+    print("✅ 从 Qdrant 加载已有向量索引，无需重新计算 embedding")
+except ValueError:
+    # 索引不存在，则从节点创建新索引
+    print("🔄 Qdrant 中未找到索引，开始创建新索引...")
+    # 注意：这里使用 nodes 而不是 documents，避免重复解析
+    vector_index = VectorStoreIndex(
+        nodes,
+        storage_context=storage_context,
+        show_progress=True
+    )
+    print("✅ 新索引创建完成，已存入 Qdrant")
+
+# 块式数据返回
+# query_engine = vector_index.as_query_engine(streaming=True)
+# def query(message):
+#     return query_engine.query(message)
+retriever = vector_index.as_retriever(similarity_top_k=3)
+
+# 流式数据返回
+def build_rag_prompt(message, nodes):
+    context = "\n\n".join(
+        node.node.get_content() for node in nodes if node.node.get_content()
+    )
+    if not context:
+        context = "未检索到相关资料。"
+
+    return f"""你是一个 RAG 问答助手。请只根据下面的资料回答用户问题。
+如果资料中没有答案，请明确说明无法从资料中确定。
+
+资料：
+{context}
+
+用户问题：
+{message}
+
+回答："""
 
 def query(message):
-    response = query_engine.query(message)
-    print(f"response: {response}")
-    return response
+    nodes = retriever.retrieve(message)
+    prompt = build_rag_prompt(message, nodes)
+
+    for chunk in llm.stream_complete(prompt):
+        token = getattr(chunk, "delta", None) or getattr(chunk, "text", "")
+        if token:
+            yield token
