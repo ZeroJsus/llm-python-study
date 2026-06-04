@@ -21,15 +21,26 @@ from qdrant_client import QdrantClient
 from llama_index.vector_stores.qdrant import QdrantVectorStore
 from llama_parse import LlamaParse
 from pathlib import Path
+from llama_model.config import load_project_env
+
+load_project_env()
 
 MODEL = os.getenv("OPENAI_MODEL", "gpt-5.5")
 OPENAI_BASE_URL = os.getenv("OPENAI_BASE_URL", "https://aihao.lvk657.xyz/v1")
-OPENAI_API_KEY = "sk-6f33e3a990f34ab1a96f87f7c66d691186cc79c2a400dffefa5ae4572a9e0afb"
-A_LI_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-A_LI_API_KEY = "sk-4d7c4f8b93e24a16a6106eaadbe8e69f"
-Embedding_Model = "text-embedding-v4"
-Llama_Cloud_API_KEY = "llx-AG4OjO1b2oPvxBeTBV9qAKkFtdoqbVineYy5gWi2r9hSS69Q"
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
+A_LI_BASE_URL = os.getenv("DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/compatible-mode/v1")
+A_LI_API_KEY = os.getenv("DASHSCOPE_API_KEY")
+Embedding_Model = os.getenv("EMBEDDING_MODEL", "text-embedding-v4")
+Llama_Cloud_API_KEY = os.getenv("LLAMA_CLOUD_API_KEY")
+MONGO_URI = os.getenv("MONGO_URI", "mongodb://root:mysecretpassword@localhost:27017/?authSource=admin")
+QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
+QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+def require_env(value: str | None, name: str) -> str:
+    if not value:
+        raise RuntimeError(f"{name} is not configured")
+    return value
 
 def debugger_on():
     logging.basicConfig(stream=sys.stdout, level=logging.DEBUG)
@@ -40,7 +51,7 @@ def debugger_on():
 llm = OpenAI(
     model=MODEL,
     api_base=OPENAI_BASE_URL,
-    api_key=OPENAI_API_KEY,
+    api_key=require_env(OPENAI_API_KEY, "OPENAI_API_KEY"),
     streaming=True
 )
 
@@ -48,11 +59,11 @@ embed_model = DashScopeEmbedding(
     embed_batch_size=10,
     model_name="text-embedding-v4",
     api_base=A_LI_BASE_URL,
-    api_key=A_LI_API_KEY,
+    api_key=require_env(A_LI_API_KEY, "DASHSCOPE_API_KEY"),
 )
 
 parser = LlamaParse(
-    api_key=Llama_Cloud_API_KEY,  # 或者设置环境变量 LLAMA_CLOUD_API_KEY
+    api_key=require_env(Llama_Cloud_API_KEY, "LLAMA_CLOUD_API_KEY"),
     result_type="markdown", # 建议输出 Markdown，便于保留表格等结构[reference:17]
     verbose=True,
 )
@@ -66,7 +77,7 @@ reader = SimpleDirectoryReader(
 )
 
 # chroma_client = chromadb.HttpClient(host='localhost', port=8000)
-client = QdrantClient(host="localhost", port=6333)
+client = QdrantClient(host=QDRANT_HOST, port=QDRANT_PORT)
 
 # documents = reader.load_data()
 # nodes = parser.get_nodes_from_documents(documents)
@@ -93,15 +104,14 @@ Settings.llm = llm
 #     id_key="_id",
 # )
 
-uri = f"mongodb://root:mysecretpassword@localhost:27017"
 # 创建索引缓存
 indexStore = MongoIndexStore.from_uri(
-    uri=uri,
+    uri=MONGO_URI,
     db_name="financial_data"
 )
 # 存储对应的 document 和 index 进入 mongodb 中
 docStore = MongoDocumentStore.from_uri(
-    uri=uri,
+    uri=MONGO_URI,
     db_name="financial_data"
 )
 vector_store = QdrantVectorStore(

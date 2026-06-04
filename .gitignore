@@ -8,4 +8,13 @@ wheels/
 
 # Virtual environments
 .venv
+.codex
 .codex-home/
+
+# Local secrets and runtime config
+.env
+.env.*
+!.env.example
+logs
+output
+openspec

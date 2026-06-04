@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 from llama_index.core.node_parser import MarkdownNodeParser
 from llama_index.core import SimpleDirectoryReader, Settings, VectorStoreIndex, StorageContext
 
@@ -8,7 +11,8 @@ else:
 
 llm = init_llm()
 embedding = init_embedding()
-db_name = "xs-jgs-bf-exam"
+BASE_DIR = Path(__file__).resolve().parent.parent
+db_name = os.getenv("RAG_DB_NAME", "xs-jgs-bf-exam")
 index_store = init_mongo_index_store(db_name)
 doc_store = init_mongo_document_store(db_name)
 vector_store = init_qdrant_vector_store(db_name)
@@ -36,7 +40,7 @@ except Exception as e:
     else:
         print("doc_store 数据不存在，重新解析")
         reader = SimpleDirectoryReader(
-            input_files=["../assets/info.md"]
+            input_files=[str(BASE_DIR / "assets" / "info.md")]
         )
         documents = reader.load_data()
         node_parser = MarkdownNodeParser()

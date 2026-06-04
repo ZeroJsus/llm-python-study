@@ -1,11 +1,23 @@
 .git
 .idea
+.codex-home
 .venv
 __pycache__
 *.py[cod]
 .DS_Store
+.env
+.env.*
+!.env.example
 .pytest_cache
 .mypy_cache
 .ruff_cache
 
 output
+volumes
+*.safetensors
+*.pt
+*.pth
+llama_model/parse/storage
+llamaIndex-rag-demo/storage
+llamaIndex-rag-demo/storage-*
+langchain-rag-demo/faiss-demo-index

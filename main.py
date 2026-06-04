@@ -1,18 +1,23 @@
 import os
+import logging
 from pathlib import Path
 
 import uvicorn
-from fastapi import FastAPI
-from fastapi import HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from pydantic_ai import Agent
 from pydantic_ai.exceptions import ModelHTTPError
 from pydantic_ai.models.openai import OpenAIChatModel
 from pydantic_ai.providers.openai import OpenAIProvider
+from llama_model.config import load_project_env
+
+load_project_env()
+
 # from llama_model.parse.mogoDb_persist import query
 from llama_model.parse.markdown_parse_md import query_steam
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from logging_models.logging_models import logging_record
 
 app = FastAPI()
 BASE_DIR = Path(__file__).resolve().parent
@@ -62,14 +67,18 @@ def read_info(message: str):
     return {"answer": result.output}
 
 @app.get("/self/", response_class=EventSourceResponse)
-def read_self(message: str):
+def read_self(message: str, request: Request):
     # for token in query(message):
+    logging.info(f"message: {message}, from_ip: {request.client.host}")
     for token in query_steam(message):
-        print(f"token: {token}")
         yield ServerSentEvent(data=token, event="token")
     yield ServerSentEvent(data="[DONE]", event="done")
 
 def main():
+    # 在项目上线的时候才需要启动日志
+    logging_record(
+        level=logging.INFO
+    )
     uvicorn.run(
         "main:app",
         host=os.getenv("HOST", "127.0.0.1"),
