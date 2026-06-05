@@ -15,6 +15,7 @@ load_project_env()
 
 # from llama_model.parse.mogoDb_persist import query
 from llama_model.parse.markdown_parse_md import query_steam
+from llama_model.parse.conversation_history import serialize_history
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from logging_models.logging_models import logging_record
@@ -66,11 +67,15 @@ def read_info(message: str):
 
     return {"answer": result.output}
 
+@app.get("/history/")
+def read_history(session_id: str | None = None):
+    return {"messages": serialize_history(session_id)}
+
 @app.get("/self/", response_class=EventSourceResponse)
-def read_self(message: str, request: Request):
+def read_self(message: str, request: Request, session_id: str | None = None):
     # for token in query(message):
-    logging.info(f"message: {message}, from_ip: {request.client.host}")
-    for token in query_steam(message):
+    logging.info(f"message: {message}, session_id: {session_id}, from_ip: {request.client.host}")
+    for token in query_steam(message, session_id=session_id):
         yield ServerSentEvent(data=token, event="token")
     yield ServerSentEvent(data="[DONE]", event="done")
 

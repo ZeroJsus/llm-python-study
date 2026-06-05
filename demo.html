@@ -174,7 +174,6 @@
       padding: 12px 14px;
       font-size: 15px;
       line-height: 1.65;
-      white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
 
@@ -187,6 +186,98 @@
     .user .bubble {
       background: var(--user);
       color: #ffffff;
+      white-space: pre-wrap;
+    }
+
+    .markdown {
+      white-space: normal;
+    }
+
+    .markdown > :first-child {
+      margin-top: 0;
+    }
+
+    .markdown > :last-child {
+      margin-bottom: 0;
+    }
+
+    .markdown h1,
+    .markdown h2,
+    .markdown h3 {
+      margin: 14px 0 8px;
+      line-height: 1.35;
+    }
+
+    .markdown h1 {
+      font-size: 20px;
+    }
+
+    .markdown h2 {
+      font-size: 18px;
+    }
+
+    .markdown h3 {
+      font-size: 16px;
+    }
+
+    .markdown p {
+      margin: 8px 0;
+    }
+
+    .markdown ul,
+    .markdown ol {
+      margin: 8px 0;
+      padding-left: 22px;
+    }
+
+    .markdown blockquote {
+      margin: 10px 0;
+      padding: 2px 0 2px 12px;
+      border-left: 3px solid #aab6c8;
+      color: #4d5a6f;
+    }
+
+    .markdown code {
+      border-radius: 4px;
+      padding: 2px 5px;
+      background: #dde5f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.92em;
+    }
+
+    .markdown pre {
+      margin: 10px 0;
+      overflow-x: auto;
+      border-radius: 6px;
+      padding: 12px;
+      background: #172033;
+      color: #f7f9fc;
+    }
+
+    .markdown pre code {
+      padding: 0;
+      background: transparent;
+      color: inherit;
+      white-space: pre;
+    }
+
+    .markdown table {
+      width: 100%;
+      margin: 10px 0;
+      border-collapse: collapse;
+      font-size: 14px;
+    }
+
+    .markdown th,
+    .markdown td {
+      border: 1px solid #cfd7e4;
+      padding: 7px 8px;
+      vertical-align: top;
+    }
+
+    .markdown th {
+      background: #e4ebf4;
+      text-align: left;
     }
 
     .thinking {
@@ -308,7 +399,25 @@
       window.location.protocol === "http:" || window.location.protocol === "https:"
         ? `${window.location.origin}/self/`
         : "http://localhost:8000/self/";
+    const HISTORY_URL =
+      window.location.protocol === "http:" || window.location.protocol === "https:"
+        ? `${window.location.origin}/history/`
+        : "http://localhost:8000/history/";
     const TYPE_INTERVAL = 24;
+    const SESSION_KEY = "rag_demo_session_id";
+
+    function getSessionId() {
+      let sessionId = localStorage.getItem(SESSION_KEY);
+      if (!sessionId) {
+        sessionId =
+          window.crypto && window.crypto.randomUUID
+            ? window.crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+        localStorage.setItem(SESSION_KEY, sessionId);
+      }
+
+      return sessionId;
+    }
 
     const form = document.querySelector("#chatForm");
     const input = document.querySelector("#messageInput");
@@ -347,6 +456,163 @@
       empty.hidden = true;
     }
 
+    function escapeHtml(value) {
+      return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+    }
+
+    function renderInlineMarkdown(value) {
+      let html = escapeHtml(value);
+      html = html.replace(/`([^`]+)`/g, "<code>$1</code>");
+      html = html.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+      html = html.replace(/\*([^*]+)\*/g, "<em>$1</em>");
+      return html;
+    }
+
+    function isTableDivider(line) {
+      return /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/.test(line);
+    }
+
+    function parseTableRow(line) {
+      return line
+        .trim()
+        .replace(/^\|/, "")
+        .replace(/\|$/, "")
+        .split("|")
+        .map((cell) => renderInlineMarkdown(cell.trim()));
+    }
+
+    function renderTable(lines, startIndex) {
+      const header = parseTableRow(lines[startIndex]);
+      const rows = [];
+      let index = startIndex + 2;
+
+      while (index < lines.length && lines[index].includes("|") && lines[index].trim()) {
+        rows.push(parseTableRow(lines[index]));
+        index += 1;
+      }
+
+      const thead = `<thead><tr>${header.map((cell) => `<th>${cell}</th>`).join("")}</tr></thead>`;
+      const tbody = `<tbody>${rows
+        .map((row) => `<tr>${row.map((cell) => `<td>${cell}</td>`).join("")}</tr>`)
+        .join("")}</tbody>`;
+
+      return {
+        html: `<table>${thead}${tbody}</table>`,
+        nextIndex: index,
+      };
+    }
+
+    function renderMarkdown(markdown) {
+      const lines = String(markdown || "").split(/\r?\n/);
+      const blocks = [];
+      let paragraph = [];
+      let index = 0;
+
+      function flushParagraph() {
+        if (!paragraph.length) {
+          return;
+        }
+
+        blocks.push(`<p>${renderInlineMarkdown(paragraph.join(" "))}</p>`);
+        paragraph = [];
+      }
+
+      while (index < lines.length) {
+        const line = lines[index];
+        const trimmed = line.trim();
+
+        if (!trimmed) {
+          flushParagraph();
+          index += 1;
+          continue;
+        }
+
+        if (trimmed.startsWith("```")) {
+          flushParagraph();
+          const codeLines = [];
+          index += 1;
+          while (index < lines.length && !lines[index].trim().startsWith("```")) {
+            codeLines.push(lines[index]);
+            index += 1;
+          }
+          if (index < lines.length) {
+            index += 1;
+          }
+          blocks.push(`<pre><code>${escapeHtml(codeLines.join("\n"))}</code></pre>`);
+          continue;
+        }
+
+        if (index + 1 < lines.length && line.includes("|") && isTableDivider(lines[index + 1])) {
+          flushParagraph();
+          const table = renderTable(lines, index);
+          blocks.push(table.html);
+          index = table.nextIndex;
+          continue;
+        }
+
+        const heading = /^(#{1,3})\s+(.+)$/.exec(trimmed);
+        if (heading) {
+          flushParagraph();
+          const level = heading[1].length;
+          blocks.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+          index += 1;
+          continue;
+        }
+
+        if (/^>\s?/.test(trimmed)) {
+          flushParagraph();
+          const quoteLines = [];
+          while (index < lines.length && /^>\s?/.test(lines[index].trim())) {
+            quoteLines.push(lines[index].trim().replace(/^>\s?/, ""));
+            index += 1;
+          }
+          blocks.push(`<blockquote>${renderInlineMarkdown(quoteLines.join(" "))}</blockquote>`);
+          continue;
+        }
+
+        if (/^[-*]\s+/.test(trimmed)) {
+          flushParagraph();
+          const items = [];
+          while (index < lines.length && /^[-*]\s+/.test(lines[index].trim())) {
+            items.push(lines[index].trim().replace(/^[-*]\s+/, ""));
+            index += 1;
+          }
+          blocks.push(`<ul>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join("")}</ul>`);
+          continue;
+        }
+
+        if (/^\d+\.\s+/.test(trimmed)) {
+          flushParagraph();
+          const items = [];
+          while (index < lines.length && /^\d+\.\s+/.test(lines[index].trim())) {
+            items.push(lines[index].trim().replace(/^\d+\.\s+/, ""));
+            index += 1;
+          }
+          blocks.push(`<ol>${items.map((item) => `<li>${renderInlineMarkdown(item)}</li>`).join("")}</ol>`);
+          continue;
+        }
+
+        paragraph.push(trimmed);
+        index += 1;
+      }
+
+      flushParagraph();
+      return blocks.join("");
+    }
+
+    function setBubbleContent(bubble, text) {
+      if (bubble.dataset.role === "assistant") {
+        bubble.innerHTML = renderMarkdown(text);
+      } else {
+        bubble.textContent = text;
+      }
+    }
+
     function createMessage(role, text) {
       hideEmptyState();
 
@@ -355,13 +621,43 @@
 
       const bubble = document.createElement("div");
       bubble.className = "bubble";
-      bubble.textContent = text;
+      bubble.dataset.role = role;
+      if (role === "assistant") {
+        bubble.classList.add("markdown");
+      }
+      setBubbleContent(bubble, text);
 
       row.appendChild(bubble);
       messages.appendChild(row);
       scrollToBottom();
 
       return bubble;
+    }
+
+    async function loadHistory() {
+      const params = new URLSearchParams({
+        session_id: getSessionId(),
+      });
+
+      try {
+        const response = await fetch(`${HISTORY_URL}?${params.toString()}`);
+        if (!response.ok) {
+          throw new Error(`history request failed: ${response.status}`);
+        }
+
+        const data = await response.json();
+        const history = Array.isArray(data.messages) ? data.messages : [];
+        history.forEach((message) => {
+          if (message.role === "user" || message.role === "assistant") {
+            createMessage(message.role, message.content || "");
+          }
+        });
+
+        setStatus(history.length ? "已加载历史对话" : "连接到 localhost:8000/self/");
+      } catch (error) {
+        console.error(error);
+        setStatus("历史对话加载失败");
+      }
     }
 
     function parseToken(token) {
@@ -395,7 +691,7 @@
 
       activeText += pendingText.slice(0, 1);
       pendingText = pendingText.slice(1);
-      activeBubble.textContent = activeText;
+      setBubbleContent(activeBubble, activeText);
       scrollToBottom();
 
       typingTimer = window.setTimeout(renderNextCharacter, TYPE_INTERVAL);
@@ -419,7 +715,7 @@
     function appendToken(token) {
       const value = parseToken(token);
       pendingText += value;
-      activeBubble.textContent = activeText;
+      setBubbleContent(activeBubble, activeText);
       activeBubble.classList.remove("thinking");
       activeBubble.classList.add("cursor");
       startTyping();
@@ -464,7 +760,11 @@
     }
 
     function startStream(message) {
-      const url = `${API_URL}?message=${encodeURIComponent(message)}`;
+      const params = new URLSearchParams({
+        message,
+        session_id: getSessionId(),
+      });
+      const url = `${API_URL}?${params.toString()}`;
 
       createMessage("user", message);
       activeBubble = createMessage("assistant", "正在思考...");
@@ -507,7 +807,7 @@
 
         if (activeBubble) {
           activeBubble.classList.remove("thinking", "cursor");
-          activeBubble.textContent = "连接失败，请确认 FastAPI 服务已在 localhost:8000 启动。";
+          setBubbleContent(activeBubble, "连接失败，请确认 FastAPI 服务已在 localhost:8000 启动。");
         }
 
         closeStream("连接失败");
@@ -535,7 +835,7 @@
 
     stopBtn.addEventListener("click", () => {
       if (activeBubble && !activeText && !pendingText) {
-        activeBubble.textContent = "已停止生成。";
+        setBubbleContent(activeBubble, "已停止生成。");
       }
       closeStream("已停止");
     });
@@ -547,6 +847,7 @@
       input.focus();
     });
 
+    loadHistory();
     input.focus();
   </script>
 </body>

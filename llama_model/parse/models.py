@@ -85,15 +85,19 @@ def init_qdrant_vector_store(collection_name: str = "financial_data"):
     )
     return vector_store
 
-def build_rag_prompt(message, nodes):
+def build_rag_prompt(message, nodes, conversation_history: str = "无"):
     context = "\n\n".join(
         node.node.get_content() for node in nodes if node.node.get_content()
     )
     if not context:
         context = "未检索到相关资料。"
 
-    return f"""你是一个 RAG 问答助手。请只根据下面的资料回答用户问题。
-如果资料中没有答案，请明确说明无法从资料中确定。
+    return f"""你是一个 RAG 问答助手。请结合历史对话和资料回答用户问题。
+如果用户问题涉及之前说过的内容，可以从历史对话中获取信息。
+如果资料和历史对话中都没有答案，请明确说明无法确定。
+
+历史对话：
+{conversation_history}
 
 资料：
 {context}
